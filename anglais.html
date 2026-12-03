@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>English Quest</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--txt:#f1f5f9;--mut:#94a3b8;--ok:#22c55e;--ko:#ef4444;--acc:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;display:flex;justify-content:center;padding:16px}
+.app{width:100%;max-width:480px}
+h1{text-align:center;margin:8px 0 4px}
+.sub{text-align:center;color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border-radius:16px;padding:20px;margin-bottom:12px}
+.hud{display:flex;justify-content:space-between;font-weight:600}
+.bar{height:8px;background:#334155;border-radius:4px;overflow:hidden;margin:12px 0}
+.bar div{height:100%;background:var(--acc);transition:width .1s linear}
+.q{font-size:2.2rem;text-align:center;margin:16px 0}
+.hint{text-align:center;color:var(--mut);min-height:1.2em}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:14px;background:#334155;color:var(--txt);width:100%}
+button:hover{filter:brightness(1.2)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ok{background:var(--ok)!important}.ko{background:var(--ko)!important}
+.big{background:var(--acc);color:#111;font-weight:700;margin-top:8px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.cats button.sel{outline:3px solid var(--acc)}
+.combo{text-align:center;color:var(--acc);font-weight:700;min-height:1.4em}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🇬🇧 English Quest</h1>
+  <p class="sub">Trouve le bon mot avant la fin du chrono !</p>
+
+  <div id="menu" class="card">
+    <b>1. Choisis un thème</b>
+    <div class="cats" id="cats"></div>
+    <b>2. Choisis un mode</b>
+    <div class="cats">
+      <button data-mode="fr" class="sel">🇫🇷 → 🇬🇧 Lire</button>
+      <button data-mode="audio">🔊 Écouter</button>
+    </div>
+    <button class="big" id="start">Jouer ▶</button>
+    <p class="hint" id="best"></p>
+  </div>
+
+  <div id="game" class="hidden">
+    <div class="card">
+      <div class="hud"><span id="lives"></span><span>Score : <b id="score">0</b></span></div>
+      <div class="bar"><div id="timer"></div></div>
+      <div class="q" id="q"></div>
+      <p class="hint" id="hint"></p>
+      <div class="combo" id="combo"></div>
+    </div>
+    <div class="grid" id="answers"></div>
+  </div>
+
+  <div id="end" class="card hidden" style="text-align:center">
+    <h2 id="endTitle"></h2>
+    <p id="endTxt"></p>
+    <div id="review" style="text-align:left;color:var(--mut)"></div>
+    <button class="big" id="again">Rejouer</button>
+  </div>
+</div>
+
+<script>
+const WORDS={
+ "🐶 Animaux":[["chien","dog"],["chat","cat"],["cheval","horse"],["oiseau","bird"],["vache","cow"],["lapin","rabbit"],["souris","mouse"],["poisson","fish"],["mouton","sheep"],["cochon","pig"],["lion","lion"],["singe","monkey"]],
+ "🍎 Nourriture":[["pomme","apple"],["pain","bread"],["fromage","cheese"],["eau","water"],["lait","milk"],["œuf","egg"],["poulet","chicken"],["fraise","strawberry"],["beurre","butter"],["riz","rice"],["sucre","sugar"],["poire","pear"]],
+ "🏠 Maison":[["maison","house"],["porte","door"],["fenêtre","window"],["lit","bed"],["chaise","chair"],["table","table"],["cuisine","kitchen"],["clé","key"],["miroir","mirror"],["toit","roof"],["mur","wall"],["escalier","stairs"]],
+ "🏃 Verbes":[["manger","to eat"],["boire","to drink"],["courir","to run"],["dormir","to sleep"],["parler","to speak"],["lire","to read"],["écrire","to write"],["nager","to swim"],["acheter","to buy"],["chanter","to sing"],["apprendre","to learn"],["voyager","to travel"]],
+ "🎨 Couleurs":[["rouge","red"],["bleu","blue"],["vert","green"],["jaune","yellow"],["noir","black"],["blanc","white"],["rose","pink"],["gris","grey"],["marron","brown"],["violet","purple"],["orange","orange"],["doré","golden"]],
+ "💬 Phrases":[["Bonjour","Hello"],["Merci","Thank you"],["S'il te plaît","Please"],["Au revoir","Goodbye"],["Comment ça va ?","How are you?"],["Je m'appelle…","My name is…"],["Excuse-moi","Sorry / Excuse me"],["Bonne nuit","Good night"],["Quel âge as-tu ?","How old are you?"],["Je ne comprends pas","I don't understand"]]
+};
+const $=id=>document.getElementById(id);
+let cat=Object.keys(WORDS)[0],mode="fr",score,lives,combo,round,cur,tLeft,tick,missed;
+const ROUNDS=15,TIME=8000;
+
+const speak=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-GB";u.rate=.9;speechSynthesis.speak(u)}catch(e){}};
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const getBest=()=>{try{return +localStorage.getItem("eq_best")||0}catch(e){return 0}};
+const setBest=v=>{try{localStorage.setItem("eq_best",v)}catch(e){}};
+
+Object.keys(WORDS).forEach((c,i)=>{const b=document.createElement("button");b.textContent=c;if(!i)b.classList.add("sel");
+ b.onclick=()=>{cat=c;document.querySelectorAll("#cats button").forEach(x=>x.classList.remove("sel"));b.classList.add("sel")};$("cats").appendChild(b)});
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll("[data-mode]").forEach(x=>x.classList.remove("sel"));b.classList.add("sel")});
+$("best").textContent="🏆 Record : "+getBest();
+
+function start(){score=0;lives=3;combo=0;round=0;missed=[];
+ $("menu").classList.add("hidden");$("end").classList.add("hidden");$("game").classList.remove("hidden");next()}
+
+function next(){
+ if(lives<=0||round>=ROUNDS)return end();
+ round++;const list=WORDS[cat];cur=list[Math.floor(Math.random()*list.length)];
+ const opts=shuffle([cur,...shuffle(list.filter(w=>w!==cur)).slice(0,3)]);
+ $("lives").textContent="❤️".repeat(lives)+"🖤".repeat(3-lives)+"  "+round+"/"+ROUNDS;
+ $("score").textContent=score;
+ if(mode==="fr"){$("q").textContent=cur[0];$("hint").textContent="Comment dit-on en anglais ?"}
+ else{$("q").textContent="🔊";$("hint").textContent="Écoute et choisis la traduction (clique 🔊 pour réécouter)";speak(cur[1]);$("q").onclick=()=>speak(cur[1])}
+ const box=$("answers");box.innerHTML="";
+ opts.forEach(o=>{const b=document.createElement("button");b.textContent=mode==="fr"?o[1]:o[0];b.onclick=()=>answer(o,b);box.appendChild(b)});
+ tLeft=TIME;clearInterval(tick);tick=setInterval(()=>{tLeft-=100;$("timer").style.width=(tLeft/TIME*100)+"%";if(tLeft<=0)answer(null,null)},100);
+}
+
+function answer(o,btn){
+ clearInterval(tick);const btns=[...$("answers").children];btns.forEach(b=>b.disabled=true);
+ const good=o===cur,right=btns.find(b=>b.textContent===(mode==="fr"?cur[1]:cur[0]));
+ right.classList.add("ok");
+ if(good){combo++;const pts=10+Math.ceil(tLeft/1000)+(combo>=3?combo*2:0);score+=pts;
+   $("combo").textContent=combo>=3?"🔥 Combo x"+combo+" ! +"+pts:"+"+pts}
+ else{if(btn)btn.classList.add("ko");lives--;combo=0;missed.push(cur);$("combo").textContent=o?"Raté !":"⏰ Trop tard !"}
+ speak(cur[1]);$("score").textContent=score;
+ setTimeout(next,good?900:1600);
+}
+
+function end(){
+ $("game").classList.add("hidden");$("end").classList.remove("hidden");
+ const rec=score>getBest();if(rec)setBest(score);
+ $("endTitle").textContent=lives>0?"🎉 Well done!":"💀 Game over";
+ $("endTxt").textContent="Score : "+score+(rec?" — Nouveau record ! 🏆":"");
+ $("review").innerHTML=missed.length?"<b>À revoir :</b><br>"+[...new Set(missed)].map(w=>w[0]+" = <b style='color:#f1f5f9'>"+w[1]+"</b>").join("<br>"):"<p style='text-align:center'>Aucune erreur, parfait !</p>";
+ $("best").textContent="🏆 Record : "+getBest();
+}
+$("start").onclick=start;
+$("again").onclick=()=>{$("end").classList.add("hidden");$("menu").classList.remove("hidden")};
+</script>
+</body>
+</html>
