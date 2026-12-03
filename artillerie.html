@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Duel d'Artillerie</title>
+<style>
+html,body{margin:0;height:100%;background:#1a2238;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;top:8px;left:0;right:0;display:flex;justify-content:space-around;font-size:16px;pointer-events:none}
+#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#1a2238dd;padding:16px}
+#msg h1{margin:0 0 8px;font-size:36px;color:#7cff6b}#msg p{margin:4px;opacity:.9}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="ui"><span>🟢 Toi : <b id="hp1">3</b></span><span id="wind"></span><span>🔴 Ennemi : <b id="hp2">3</b></span></div>
+<div id="msg"><h1>DUEL D'ARTILLERIE</h1><p>Pose le doigt, tire en arrière comme un lance-pierre, relâche pour tirer.</p><p>Attention au vent 🌬️. Le terrain se creuse !</p><p>3 touches pour gagner.</p><p><b>Touche pour commencer</b></p></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),M=document.getElementById('msg'),$=id=>document.getElementById(id);
+const G=.2,MAXP=17;let W,H,g,tanks,turn,shell,boom,wind,aim,state='menu',aiMiss;
+function size(){W=c.width=innerWidth;H=c.height=innerHeight}size();addEventListener('resize',()=>{size();if(state!='menu')newGame()});
+function terrain(){g=[];const a=Math.random()*6,b=Math.random()*6;for(let i=0;i<=W;i++)g[i]=H*.62+Math.sin(i/W*3+a)*H*.12+Math.sin(i/W*9+b)*H*.04}
+function gy(px){return g[Math.max(0,Math.min(W,Math.round(px)))]}
+function newGame(){terrain();tanks=[{x:W*.12,hp:3,col:'#7cff6b'},{x:W*.88,hp:3,col:'#ff5c5c'}];aiMiss=1;turn=0;newTurn(0);state='play';M.style.display='none'}
+function newTurn(t){turn=t;wind=(Math.random()-.5)*.08;$('wind').textContent='🌬️ '+(wind>0?'→':'←')+' '+Math.round(Math.abs(wind)*250);
+ $('hp1').textContent=tanks[0].hp;$('hp2').textContent=tanks[1].hp;if(t==1)setTimeout(aiShoot,700)}
+function fire(t,vx,vy){const k=tanks[t];shell={x:k.x,y:gy(k.x)-14,vx,vy,t}}
+function step(s){s.vx+=wind;s.vy+=G;s.x+=s.vx;s.y+=s.vy}
+function simulate(t,vx,vy){const s={x:tanks[t].x,y:gy(tanks[t].x)-14,vx,vy};for(let i=0;i<2000;i++){step(s);if(s.x<0||s.x>W)return s.x;if(s.y>=gy(s.x))return s.x}return 1e9}
+function aiShoot(){if(state!='play')return;let best=null,bd=1e9;const tx=tanks[0].x;
+ for(let i=0;i<400;i++){const a=Math.PI*(.55+Math.random()*.4),p=4+Math.random()*(MAXP-4),vx=Math.cos(a)*p,vy=-Math.sin(a)*p,d=Math.abs(simulate(1,vx,vy)-tx);if(d<bd){bd=d;best=[vx,vy]}}
+ const e=aiMiss;aiMiss*=.55;fire(1,best[0]*(1+(Math.random()-.5)*.25*e),best[1]*(1+(Math.random()-.5)*.25*e))}
+function explode(px,py,t){const r=34;boom={x:px,y:py,r:0,max:r};
+ for(let i=Math.max(0,Math.floor(px-r));i<=Math.min(W,px+r);i++){const d=Math.sqrt(r*r-(i-px)**2);if(g[i]<py+d)g[i]=Math.max(g[i],py+d)}
+ tanks.forEach(k=>{if(Math.hypot(k.x-px,gy(k.x)-8-py)<r+10)k.hp--});
+ setTimeout(()=>{if(tanks[0].hp<=0||tanks[1].hp<=0)end();else newTurn(1-t)},700)}
+function end(){state='over';const win=tanks[1].hp<=0&&tanks[0].hp>0;M.innerHTML='<h1>'+(win?'VICTOIRE ! 🎖️':tanks[0].hp<=0&&tanks[1].hp<=0?'Égalité':'DÉFAITE 💥')+'</h1><p><b>Touche pour rejouer</b></p>';M.style.display='flex'}
+addEventListener('pointerdown',e=>{if(state!='play'){newGame();return}if(turn==0&&!shell)aim={x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(aim){aim.x=e.clientX;aim.y=e.clientY}});
+addEventListener('pointerup',()=>{if(!aim)return;const v=vec();aim=null;if(Math.hypot(v[0],v[1])>2)fire(0,v[0],v[1])});
+function vec(){let dx=(aim.x0-aim.x)/8,dy=(aim.y0-aim.y)/8,m=Math.hypot(dx,dy);if(m>MAXP){dx*=MAXP/m;dy*=MAXP/m}return[dx,dy]}
+function drawTank(k,i){const y=gy(k.x);x.fillStyle=k.col;x.fillRect(k.x-14,y-12,28,12);x.beginPath();x.arc(k.x,y-12,8,Math.PI,0);x.fill();
+ let a=i?-2.3:-.8;if(i==0&&aim){const v=vec();a=Math.atan2(v[1],v[0])}x.strokeStyle=k.col;x.lineWidth=4;x.beginPath();x.moveTo(k.x,y-14);x.lineTo(k.x+Math.cos(a)*20,y-14+Math.sin(a)*20);x.stroke()}
+function loop(){requestAnimationFrame(loop);const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#1a2238');sky.addColorStop(1,'#3a4a6b');x.fillStyle=sky;x.fillRect(0,0,W,H);
+ if(!g)return;x.fillStyle='#5b4a32';x.beginPath();x.moveTo(0,H);for(let i=0;i<=W;i+=2)x.lineTo(i,g[i]);x.lineTo(W,H);x.fill();
+ x.strokeStyle='#6fa34a';x.lineWidth=4;x.beginPath();for(let i=0;i<=W;i+=2)x.lineTo(i,g[i]);x.stroke();
+ tanks.forEach(drawTank);
+ if(aim){const v=vec(),s={x:tanks[0].x,y:gy(tanks[0].x)-14,vx:v[0],vy:v[1]};x.fillStyle='#fff8';for(let i=0;i<30;i++){step(s);if(i%3==0){x.beginPath();x.arc(s.x,s.y,2,0,7);x.fill()}}
+  x.fillStyle='#fff';x.font='14px sans-serif';x.fillText('Puissance '+Math.round(Math.hypot(v[0],v[1])/MAXP*100)+'%',tanks[0].x-30,gy(tanks[0].x)-50)}
+ if(shell){for(let k=0;k<2&&shell;k++){step(shell);if(shell.x<0||shell.x>W||shell.y>H){const t=shell.t;shell=null;setTimeout(()=>newTurn(1-t),400)}else if(shell.y>=gy(shell.x)){explode(shell.x,shell.y,shell.t);shell=null}}
+  if(shell){x.fillStyle='#ffe066';x.beginPath();x.arc(shell.x,shell.y,4,0,7);x.fill()}}
+ if(boom){boom.r+=3;x.fillStyle='rgba(255,'+(160-boom.r*3)+',40,'+(1-boom.r/boom.max)+')';x.beginPath();x.arc(boom.x,boom.y,boom.r,0,7);x.fill();if(boom.r>=boom.max)boom=null}}
+loop();
+</script></body></html>
