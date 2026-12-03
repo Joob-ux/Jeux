@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Esquive</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0f1a;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;top:10px;left:0;right:0;text-align:center;font-size:20px;pointer-events:none}
+#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#0b0f1acc}
+#msg h1{margin:0 0 8px;font-size:42px;color:#4ef0c0}
+#msg p{margin:4px;opacity:.85}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="ui">Score : <b id="s">0</b> · Record : <b id="r">0</b></div>
+<div id="msg"><h1>ESQUIVE</h1><p>Glisse le doigt (ou la souris / ← →)</p><p>Évite les blocs rouges, attrape les étoiles ★</p><p><b>Touche pour jouer</b></p></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),S=document.getElementById('s'),R=document.getElementById('r'),M=document.getElementById('msg');
+let W,H,p,obs,stars,score,t,run=false,keys={},best=+(localStorage.getItem('esq')||0);R.textContent=best;
+function size(){W=c.width=innerWidth;H=c.height=innerHeight}addEventListener('resize',size);size();
+function start(){p={x:W/2,y:H-80,r:16,tx:W/2};obs=[];stars=[];score=0;t=0;run=true;M.style.display='none'}
+function move(e){const q=e.touches?e.touches[0]:e;if(p)p.tx=q.clientX}
+addEventListener('pointerdown',e=>{if(!run)start();move(e)});addEventListener('pointermove',move);addEventListener('touchmove',move,{passive:true});
+addEventListener('keydown',e=>{keys[e.key]=1;if(!run&&(e.key==' '||e.key=='Enter'))start()});addEventListener('keyup',e=>keys[e.key]=0);
+function hit(a,b,r){return Math.abs(a.x-b.x)<r+b.w/2&&Math.abs(a.y-b.y)<r+b.h/2}
+function loop(){requestAnimationFrame(loop);x.fillStyle='#0b0f1a';x.fillRect(0,0,W,H);
+ if(!run)return;t++;const sp=3+t/600;
+ if(keys.ArrowLeft)p.tx=p.x-20;if(keys.ArrowRight)p.tx=p.x+20;
+ p.x+=(Math.max(p.r,Math.min(W-p.r,p.tx))-p.x)*.25;
+ if(Math.random()<.03+t/40000){const w=30+Math.random()*70;obs.push({x:Math.random()*W,y:-20,w,h:20,v:sp*(.8+Math.random()*.6)})}
+ if(Math.random()<.01)stars.push({x:20+Math.random()*(W-40),y:-20,w:22,h:22,v:sp*.7});
+ x.fillStyle='#ff4d6d';for(const o of obs){o.y+=o.v;x.fillRect(o.x-o.w/2,o.y-o.h/2,o.w,o.h);if(hit(p,o,p.r-3))return over()}
+ x.fillStyle='#ffd24d';x.font='24px sans-serif';x.textAlign='center';x.textBaseline='middle';
+ stars=stars.filter(s=>{s.y+=s.v;if(hit(p,s,p.r)){score+=50;return false}x.fillText('★',s.x,s.y);return s.y<H+30});
+ obs=obs.filter(o=>o.y<H+30);
+ x.fillStyle='#4ef0c0';x.beginPath();x.arc(p.x,p.y,p.r,0,7);x.fill();
+ score++;S.textContent=Math.floor(score/10)}
+function over(){run=false;const s=Math.floor(score/10);if(s>best){best=s;localStorage.setItem('esq',s);R.textContent=s}
+ M.innerHTML='<h1>Perdu !</h1><p>Score : '+s+'</p><p><b>Touche pour rejouer</b></p>';M.style.display='flex'}
+loop();
+</script></body></html>
